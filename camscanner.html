@@ -1,1 +1,102 @@
- 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title></title>
+    <style>
+        /* 保持空白页，无任何可见元素 */
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            height: 100%;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+    <script>
+        (function() {
+            // 目标 scheme
+            const TARGET_URL = 'camscanner://';
+
+            // 记录来源页面（优先使用 referrer，若为空则回退到历史记录）
+            const referrer = document.referrer;
+            // 用于标记是否已经触发过跳转/返回，避免重复执行
+            let hasJumped = false;
+            let hasReturned = false;
+
+            // 返回来源页面的函数
+            function goBackToSource() {
+                if (hasReturned) return;
+                hasReturned = true;
+
+                // 优先使用 referrer 跳回，如果 referrer 为空则尝试 history.back()
+                if (referrer) {
+                    window.location.href = referrer;
+                } else {
+                    // 如果没有 referrer，尝试后退一页；若历史记录不足，则留在空白页
+                    if (window.history.length > 1) {
+                        window.history.back();
+                    }
+                    // 如果无法后退，页面保持空白，不进行其他操作
+                }
+            }
+
+            // 尝试跳转到 CamScanner
+            function jumpToCamScanner() {
+                if (hasJumped) return;
+                hasJumped = true;
+
+                // 使用隐藏的 iframe 或 location.href 触发 scheme
+                // 为了避免某些浏览器在跳转失败时停留在空白页，我们设置一个超时自动返回
+                const jumpTimer = setTimeout(function() {
+                    // 如果跳转后页面还在（未被切走），说明可能没有安装应用或跳转被拦截
+                    // 此时返回来源页面
+                    goBackToSource();
+                }, 800); // 800ms 后如果仍未离开页面，则返回来源
+
+                // 页面可见性变化监听：如果页面变为不可见，说明可能成功跳转到应用，取消超时
+                const onVisibilityChange = function() {
+                    if (document.hidden) {
+                        // 页面隐藏，说明跳转可能成功了，清除超时，不返回来源
+                        clearTimeout(jumpTimer);
+                        // 移除监听，避免多次触发
+                        document.removeEventListener('visibilitychange', onVisibilityChange);
+                    }
+                };
+                document.addEventListener('visibilitychange', onVisibilityChange);
+
+                // 触发跳转
+                try {
+                    // 使用 location.href 触发 scheme
+                    window.location.href = TARGET_URL;
+                } catch (e) {
+                    // 如果抛出异常，直接返回来源
+                    clearTimeout(jumpTimer);
+                    goBackToSource();
+                }
+            }
+
+            // 页面加载完成后立即尝试跳转
+            if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                // 如果页面已经加载完成（可能脚本在DOM之后执行），直接跳转
+                jumpToCamScanner();
+            } else {
+                // 否则等待 DOMContentLoaded 或 load
+                window.addEventListener('DOMContentLoaded', jumpToCamScanner);
+                // 备选：如果 DOMContentLoaded 未触发（极少数情况），在 load 时也触发一次
+                window.addEventListener('load', jumpToCamScanner);
+            }
+
+            // 安全兜底：如果页面进入后台（bfcache）后返回，避免重复跳转
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted) {
+                    // 从缓存中恢复，不重新跳转
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
